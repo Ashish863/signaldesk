@@ -5,12 +5,15 @@ async function check() {
   signal: AbortSignal.timeout(2000),
 });
 
-console.log({
-  checkedAt: new Date().toISOString(),
-  outcome: response.ok ? 'healthy' : 'http_error',
+const result={
+    checkedAt: new Date().toISOString(),
+    outcome: response.ok ? 'healthy' : 'http_error',
   status: response.status,
   latencyMs: Math.round(performance.now() - started),
-});
+  errorCode:null
+}
+
+return result;
   } catch (error) {
   const code = error.cause?.code ?? error.code ?? null;
   const outcome =
@@ -18,15 +21,39 @@ console.log({
     code === 'ECONNREFUSED' ? 'connection_refused' :
     'request_error';
 
-  console.log({
+    const result={
     checkedAt: new Date().toISOString(),
     outcome,
     status: null,
     latencyMs: Math.round(performance.now() - started),
     errorCode: code,
-  });
-  process.exitCode = 1;
+    }
+  
+  return result;
 }
 }
 
-check();
+async function main(){
+  const infoData=await check();
+  try {
+    const updateData=await fetch("http://127.0.0.1:3001/checks",{
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json"
+      },
+      body:JSON.stringify(infoData)
+    });
+    if(!updateData.ok){
+      throw new Error(`HTTP error! Status: ${updateData.status}`);
+    }
+     const result = await updateData.json();
+    console.log("Success:", result);
+  } catch (error) {
+    console.error("Error posting data:", error);
+    process.exitCode=1
+  }
+
+
+}
+
+main()
