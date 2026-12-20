@@ -1,0 +1,1 @@
+ALTER TABLE public.checks ADD COLUMN report_id UUID UNIQUE;

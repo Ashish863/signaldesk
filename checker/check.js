@@ -1,3 +1,4 @@
+import {randomUUID} from 'crypto'
 async function check() {
     const started = performance.now();
   try {
@@ -34,7 +35,7 @@ return result;
 }
 
 async function main(){
-  const infoData=await check();
+  const infoData = { ...(await check()), reportId: randomUUID() };
   try {
     const updateData=await fetch("http://127.0.0.1:3001/checks",{
       method:"POST",
