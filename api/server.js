@@ -1,5 +1,6 @@
 import express from 'express';
 import { pool } from './db.js';
+import { decideIncident } from './incidents.js';
 const app=express();
 
 app.use(express.json());
@@ -23,8 +24,15 @@ app.post('/checks',async (req, res) => {
 ) {
   return res.status(400).json({ error: 'Invalid outcome, latencyMs, or checkedAt' });
 }
+
+let client;
 try {
-  const { rows } = await pool.query(
+  client = await pool.connect();
+  await client.query('BEGIN');
+
+  await client.query('SELECT pg_advisory_xact_lock($1::bigint)', [3001]);
+
+const { rows } = await client.query(
     `INSERT INTO public.checks
        (checked_at, outcome, status, latency_ms, error_code)
      VALUES ($1, $2, $3, $4, $5)
@@ -33,10 +41,44 @@ try {
     [check.checkedAt, check.outcome, check.status ?? null,
      check.latencyMs, check.errorCode ?? null]
   );
-  return res.status(201).json(rows[0]);
+  const savedCheck=rows[0];
+
+  const { rows: recent } = await client.query(`
+  SELECT outcome FROM public.checks ORDER BY id DESC LIMIT 2
+`);
+const { rows: open } = await client.query(`
+  SELECT id FROM public.incidents
+  WHERE resolved_by_check_id IS NULL
+  ORDER BY id DESC LIMIT 1
+`);
+
+const action = decideIncident({
+  recentOutcomes: recent.map(row => row.outcome).reverse(),
+  hasOpenIncident: open.length > 0,
+});
+
+if (action === 'open') {
+  await client.query(
+    'INSERT INTO public.incidents (opened_by_check_id) VALUES ($1)',
+    [savedCheck.id]
+  );
+} else if (action === 'resolve') {
+  await client.query(
+    'UPDATE public.incidents SET resolved_by_check_id = $1 WHERE id = $2',
+    [savedCheck.id, open[0].id]
+  );
+}
+
+  await client.query('COMMIT');
+  return res.status(201).json(savedCheck);
 } catch (error) {
+  if (client) {
+    await client.query('ROLLBACK').catch(err => console.error(err.message));
+  }
   console.error('Could not save check:', error.message);
   return res.status(500).json({ error: 'Could not save check' });
+} finally {
+  client?.release();
 }
 });
 
