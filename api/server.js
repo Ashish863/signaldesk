@@ -1,6 +1,7 @@
 import express from 'express';
 import { pool } from './db.js';
 import { decideIncident } from './incidents.js';
+import WebSocket ,{ WebSocketServer } from 'ws';
 const app=express();
 
 app.use(express.json());
@@ -86,8 +87,9 @@ if (action === 'open') {
   );
 }
 
-  await client.query('COMMIT');
-  return res.status(201).json(savedCheck);
+ await client.query('COMMIT');
+notifyCheckSaved();
+return res.status(201).json(savedCheck);
 } catch (error) {
   if (client) {
     await client.query('ROLLBACK').catch(err => console.error(err.message));
@@ -131,6 +133,24 @@ ORDER BY id DESC;
   }
 });
 
-app.listen(3001, '127.0.0.1', () => {
+const server=app.listen(3001, '127.0.0.1', () => {
   console.log('SignalDesk API listening on http://127.0.0.1:3001');
 });
+
+const wss = new WebSocketServer({ server, path: '/live' });
+
+wss.on('connection', socket => {
+  socket.on('error', error => console.error(error.message));
+  socket.send(JSON.stringify({ type: 'connected' }));
+});
+
+function notifyCheckSaved() {
+  const message = JSON.stringify({ type: 'check_saved' });
+
+  for (const socket of wss.clients) {
+    if (socket.readyState !== WebSocket.OPEN) continue;
+    socket.send(message, error => {
+      if (error) console.error('WebSocket notification failed:', error.message);
+    });
+  }
+}

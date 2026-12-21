@@ -34,16 +34,31 @@ return result;
 }
 }
 
+async function postReport(infoData) {
+  const body = JSON.stringify(infoData);
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      return await fetch('http://127.0.0.1:3001/checks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        signal: AbortSignal.timeout(2000),
+      });
+    } catch (error) {
+      const code = error.cause?.code;
+      const retryable = error.name === 'TimeoutError' ||
+        ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT'].includes(code);
+
+      if (attempt === 2 || !retryable) throw error;
+      console.warn('Could not reach SignalDesk. Retrying once.');
+    }
+  }
+}
 async function main(){
   const infoData = { ...(await check()), reportId: randomUUID() };
   try {
-    const updateData=await fetch("http://127.0.0.1:3001/checks",{
-      method:"POST",
-      headers:{
-        "Content-Type":"application/json"
-      },
-      body:JSON.stringify(infoData)
-    });
+    const updateData=await postReport(infoData)
     if(!updateData.ok){
       throw new Error(`HTTP error! Status: ${updateData.status}`);
     }
