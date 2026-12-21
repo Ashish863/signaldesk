@@ -5,7 +5,7 @@ export default function App() {
   const [incidents, setIncidents] = useState(null);
   const [message, setMessage] = useState('Click Refresh to load the dashboard.');
   const [loading, setLoading] = useState(false);
-
+  const [liveStatus, setLiveStatus] = useState('Connecting…');
   const loadLatest=useCallback(async ()=> {
     setLoading(true);
     setMessage('');
@@ -32,8 +32,7 @@ export default function App() {
       setIncidents(incidentList);
       if (!checkList.length) setMessage('No checks saved yet.');
     } catch (error) {
-      setChecks([]);
-      setIncidents(null);
+      
       setMessage(`Could not refresh dashboard: ${error.message}`);
     } finally {
       setLoading(false);
@@ -41,19 +40,39 @@ export default function App() {
   },[])
 
   useEffect(() => {
+  let socket;
+  let retryTimer;
+  let disposed = false;
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const socket = new WebSocket(`${protocol}//${window.location.host}/live`);
 
-  socket.onopen = () => void loadLatest();
-  socket.onmessage = event => {
-    const { type } = JSON.parse(event.data);
-    if (type === 'check_saved') void loadLatest();
-  };
+  function connect() {
+    socket = new WebSocket(`${protocol}//${window.location.host}/live`);
+
+    socket.onopen = () => {
+      setLiveStatus('Live updates connected');
+      void loadLatest();
+    };
+
+    socket.onmessage = event => {
+      if (JSON.parse(event.data).type === 'check_saved') void loadLatest();
+    };
+
+    socket.onclose = () => {
+      if (disposed) return;
+      setLiveStatus('Reconnecting… showing last loaded data');
+      retryTimer = setTimeout(connect, 2000);
+    };
+  }
+
+  connect();
 
   return () => {
-    socket.onopen = null;
-    socket.onmessage = null;
-    socket.close();
+    disposed = true;
+    clearTimeout(retryTimer);
+    if (socket) {
+      socket.onopen = socket.onmessage = socket.onclose = null;
+      socket.close();
+    }
   };
 }, [loadLatest]);
 
@@ -72,6 +91,8 @@ export default function App() {
       <button onClick={loadLatest} disabled={loading}>
         {loading ? 'Loading…' : 'Refresh'}
       </button>
+
+      <p role="status">{liveStatus}</p>
 
       {message && <p>{message}</p>}
 
@@ -112,6 +133,35 @@ export default function App() {
           </section>
         </>
       )}
+
+      {checks.length > 0 && (
+  <section>
+    <h2>Recent checks</h2>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Checked at</th>
+          <th scope="col">Outcome</th>
+          <th scope="col">HTTP status</th>
+          <th scope="col">Latency</th>
+          <th scope="col">Error code</th>
+        </tr>
+      </thead>
+      <tbody>
+        {checks.slice(-20).reverse().map(check => (
+          <tr key={check.id}>
+            <td>{new Date(check.checkedAt).toLocaleString()}</td>
+            <td>{check.outcome}</td>
+            <td>{check.status ?? 'No HTTP response'}</td>
+            <td>{check.latencyMs} ms</td>
+            <td>{check.errorCode ?? '—'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </section>
+)}
+
     </main>
   );
 }

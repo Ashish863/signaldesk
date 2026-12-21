@@ -1,8 +1,12 @@
 import {randomUUID} from 'crypto'
+const path = process.argv.includes('--dependency-down')
+  ? '/dependency-down'
+  : process.argv.includes('--slow') ? '/slow' : '/';
+const url = `http://127.0.0.1:3000${path}`;
 async function check() {
     const started = performance.now();
   try {
-   const response = await fetch('http://127.0.0.1:3000/', {
+   const response = await fetch(url, {
   signal: AbortSignal.timeout(2000),
 });
 
