@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-
+import InvestigationMode from './InvestigationMode.jsx';
 export default function App() {
   const [checks, setChecks] = useState([]);
   const [incidents, setIncidents] = useState(null);
@@ -87,18 +87,21 @@ export default function App() {
 
   return (
     <main>
-      <h1>SignalDesk</h1>
+      <header className="console-header">
+         <h1>SignalDesk</h1>
       <button onClick={loadLatest} disabled={loading}>
         {loading ? 'Loading…' : 'Refresh'}
       </button>
 
       <p role="status">{liveStatus}</p>
+      </header>
+     
 
       {message && <p>{message}</p>}
 
       {!loading && latest && (
-        <section>
-          <h2>Latest saved check</h2>
+        <section className="panel">
+          <h2 >Latest saved check</h2>
           <p>{latest.outcome} · {latest.latencyMs} ms</p>
           <p>{new Date(latest.checkedAt).toLocaleString()}</p>
         </section>
@@ -106,12 +109,12 @@ export default function App() {
 
       {!loading && incidents !== null && (
         <>
-          <section>
+          <section className="panel">
             <h2>Incident status</h2>
             <p>{activeIncident ? `Incident #${activeIncident.id} is open` : 'No active incident'}</p>
           </section>
 
-          <section>
+          <section className="panel wide">
             <h2>Incident history</h2>
             {incidents.length === 0 ? (
               <p>No incidents recorded yet.</p>
@@ -135,7 +138,7 @@ export default function App() {
       )}
 
       {checks.length > 0 && (
-  <section>
+  <section className="panel wide">
     <h2>Recent checks</h2>
     <table>
       <thead>
@@ -151,7 +154,7 @@ export default function App() {
         {checks.slice(-20).reverse().map(check => (
           <tr key={check.id}>
             <td>{new Date(check.checkedAt).toLocaleString()}</td>
-            <td>{check.outcome}</td>
+            <td><span className={`outcome ${check.outcome}`}>{check.outcome}</span></td>
             <td>{check.status ?? 'No HTTP response'}</td>
             <td>{check.latencyMs} ms</td>
             <td>{check.errorCode ?? '—'}</td>
@@ -161,6 +164,8 @@ export default function App() {
     </table>
   </section>
 )}
+
+<InvestigationMode incidents={incidents} checksById={checksById} />
 
     </main>
   );
