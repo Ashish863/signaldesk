@@ -2,7 +2,11 @@ import {randomUUID} from 'crypto'
 const path = process.argv.includes('--dependency-down')
   ? '/dependency-down'
   : process.argv.includes('--slow') ? '/slow' : '/';
-const url = `http://127.0.0.1:3000${path}`;
+
+const targetOrigin = process.env.TARGET_ORIGIN ?? 'http://127.0.0.1:3000';
+const url = `${targetOrigin}${path}`;
+const ingestUrl = process.env.INGEST_URL ?? 'http://127.0.0.1:3001/checks';
+
 async function check() {
     const started = performance.now();
   try {
@@ -43,7 +47,7 @@ async function postReport(infoData) {
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      return await fetch('http://127.0.0.1:3001/checks', {
+      return await fetch(ingestUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body,

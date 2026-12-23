@@ -1,0 +1,61 @@
+name: signaldesk-compose-lab
+
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: signaldesk
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?set DB_ADMIN_PASSWORD}
+      SIGNALDESK_APP_PASSWORD: ${DB_APP_PASSWORD:?set DB_APP_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/001_checks.sql:ro
+      - ./db/002_incidents.sql:/docker-entrypoint-initdb.d/002_incidents.sql:ro
+      - ./db/003_report_id.sql:/docker-entrypoint-initdb.d/003_report_id.sql:ro
+      - ./db/004_app_role.sh:/docker-entrypoint-initdb.d/004_app_role.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "signaldesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    image: signaldesk-backend:local
+    pull_policy: never
+    command: ["node", "api/server.js"]
+    environment:
+      HOST: 0.0.0.0
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: signaldesk
+      PGUSER: signaldesk_app
+      PGPASSWORD: ${DB_APP_PASSWORD:?set DB_APP_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  target:
+    image: signaldesk-backend:local
+    pull_policy: never
+    command: ["node", "lab/target.js"]
+    environment:
+      HOST: 0.0.0.0
+
+  checker:
+    image: signaldesk-backend:local
+    pull_policy: never
+    profiles: [tools]
+    command: ["node", "checker/check.js"]
+    environment:
+      TARGET_ORIGIN: http://target:3000
+      INGEST_URL: http://api:3001/checks
+
+  gateway:
+    build: ./dashboard
+    ports:
+      - "127.0.0.1:8082:80"
+    depends_on:
+      - api
+volumes:
+  pgdata:

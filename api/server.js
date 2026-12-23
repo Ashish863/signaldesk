@@ -133,7 +133,7 @@ ORDER BY id DESC;
   }
 });
 
-const server=app.listen(3001, '127.0.0.1', () => {
+const server=app.listen(3001, process.env.HOST ?? '127.0.0.1', () => {
   console.log('SignalDesk API listening on http://127.0.0.1:3001');
 });
 
